@@ -48,14 +48,28 @@ A beginner-friendly personal expense tracker built with Python, Streamlit, SQLit
 
 The app creates `spendwise.db` automatically in the project folder. This database is local to your computer and is intentionally excluded from GitHub by `.gitignore`.
 
-## Future improvements
+## Testing
+Manually verified the following flows locally and on the live Streamlit Cloud deployment:
+- Adding, editing, and deleting expenses (confirmed SQLite persistence locally)
+- Setting, updating, and removing category-wise monthly budgets
+- Dashboard progress bars and alert triggers (80% warning & over-budget red alert)
+- Smart Insights calculations (top category, average daily spend, and projected month-end spend)
+- Search, category filters, and CSV export functionality
 
-- Edit expenses
-- Monthly budget limits and alerts
-- Date-range filters
-- Recurring expenses
-- User authentication and cloud database
-- Unit tests
+## Future Improvements
+- **User Authentication & Cloud DB:** Migrate from local SQLite to PostgreSQL/Supabase with user login for multi-user support and persistent cloud storage
+- **Recurring Expenses:** Automatic monthly entries for rent, subscriptions, and bills
+- **AI Receipt Scanning:** Upload bill images (OCR/LLM) to auto-fill expense details
+- **PDF Reports:** Generate downloadable monthly spending summary reports
+
+
+## Screenshots
+
+### Dashboard
+<img width="1919" height="932" alt="Dashboard" src="https://github.com/user-attachments/assets/c1b281fd-3fe2-408e-ba03-c98241b9836b" />
+
+### Category Budgets
+<img width="1911" height="888" alt="Category Budgets" src="https://github.com/user-attachments/assets/451f5a39-9a47-4934-af3b-d71ec1ec451f" />
 
 ## Tech stack
 
