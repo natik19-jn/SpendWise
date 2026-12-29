@@ -2,17 +2,17 @@
 
 A beginner-friendly personal expense tracker built with Python, Streamlit, SQLite, Pandas and Plotly.
 
-## Features
+## Live Demo
+**[Open SpendWise App](https://spendwise-natik.streamlit.app/)**
 
-- Add expenses with date, amount, category and description
-- Store expenses locally in SQLite
-- Dashboard with total spending, current-month spending, transaction count and average expense
-- Category-wise spending chart
-- Monthly spending chart
-- Recent transactions
-- Search and category filters
-- Delete saved expenses
-- Export filtered expenses to CSV
+## Features
+- Add, edit, and delete expenses with date, amount, category, and description
+- Store expenses locally in SQLite with parameterized queries
+- **Category-wise monthly budgets** with progress bars and overspending alerts (80% warning & over-budget alert)
+- **Smart Insights** powered by Pandas (top spending category, average daily spend, and projected month-end spend)
+- Dashboard with total spending, current-month spending, transaction count, and average expense
+- Interactive Plotly charts (category-wise donut chart & monthly spending bar chart)
+- Search, category filters, and one-click CSV export
 
 ## Requirements
 
