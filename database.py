@@ -35,6 +35,15 @@ def create_table():
             )
             """
         )
+        # Category-wise monthly budgets (naya table, existing schema untouched)
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS category_budgets (
+                category TEXT PRIMARY KEY,
+                monthly_limit REAL NOT NULL CHECK(monthly_limit >= 0)
+            )
+            """
+        )
 
 
 def add_expense(expense_date, amount, category, description):
@@ -106,4 +115,32 @@ def set_monthly_budget(amount):
             ON CONFLICT(key) DO UPDATE SET value = excluded.value
             """,
             (str(float(amount)),),
-        ) 
+        )
+
+
+def get_category_budgets():
+    """Saare category budgets ko {category: limit} dict ke roop mein return karta hai."""
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT category, monthly_limit FROM category_budgets"
+        ).fetchall()
+    return {category: float(limit) for category, limit in rows}
+
+
+def set_category_budget(category, amount):
+    """Ek category ka monthly budget save ya update karta hai."""
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO category_budgets (category, monthly_limit)
+            VALUES (?, ?)
+            ON CONFLICT(category) DO UPDATE SET monthly_limit = excluded.monthly_limit
+            """,
+            (category, float(amount)),
+        )
+
+
+def delete_category_budget(category):
+    """Ek category ka budget hata deta hai."""
+    with get_connection() as conn:
+        conn.execute("DELETE FROM category_budgets WHERE category = ?", (category,)) 

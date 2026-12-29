@@ -7,9 +7,12 @@ import streamlit as st
 from database import (
     add_expense,
     create_table,
+    delete_category_budget,
     delete_expense,
+    get_category_budgets,
     get_monthly_budget,
     load_expenses,
+    set_category_budget,
     set_monthly_budget,
     update_expense,
 )
@@ -45,7 +48,7 @@ st.sidebar.title("💸 SpendWise")
 st.sidebar.caption("Your personal expense companion")
 page = st.sidebar.radio(
     "Navigate",
-    ["Dashboard", "Add Expense", "Manage Expenses"],
+    ["Dashboard", "Add Expense", "Manage Expenses", "Category Budgets"],
 )
 
 st.sidebar.divider()
@@ -58,7 +61,7 @@ new_budget = st.sidebar.number_input(
     step=500.0,
     format="%.2f",
 )
-if st.sidebar.button("Save budget", use_container_width=True):
+if st.sidebar.button("Save budget", width="stretch"):
     set_monthly_budget(new_budget)
     st.sidebar.success("Budget saved!")
     st.rerun()
@@ -71,10 +74,50 @@ st.sidebar.info("Your expenses are stored locally in a SQLite database on this c
 # 3. Load data
 # -----------------------------
 expenses = load_expenses()
+category_budgets = get_category_budgets()
 
 if not expenses.empty:
     expenses["expense_date"] = pd.to_datetime(expenses["expense_date"])
     expenses["amount"] = pd.to_numeric(expenses["amount"])
+
+
+def current_month_expenses(df):
+    """Sirf current month ke expenses filter karta hai."""
+    if df.empty:
+        return df
+    today_ts = pd.Timestamp(date.today())
+    return df[
+        (df["expense_date"].dt.month == today_ts.month)
+        & (df["expense_date"].dt.year == today_ts.year)
+    ]
+
+
+def compute_smart_insights(df, month_df):
+    """Pandas se top category, average daily spend aur projected month-end spend nikalta hai."""
+    today_ts = pd.Timestamp(date.today())
+    days_elapsed = today_ts.day
+    days_in_month = today_ts.days_in_month
+
+    source = month_df if not month_df.empty else df
+    top = source.groupby("category")["amount"].sum().sort_values(ascending=False)
+    top_category = top.index[0] if not top.empty else "—"
+    top_amount = float(top.iloc[0]) if not top.empty else 0.0
+    top_share = (top_amount / top.sum() * 100) if top.sum() > 0 else 0.0
+
+    month_total = float(month_df["amount"].sum()) if not month_df.empty else 0.0
+    avg_daily = month_total / days_elapsed if days_elapsed else 0.0
+    projected = avg_daily * days_in_month
+
+    return {
+        "top_category": top_category,
+        "top_amount": top_amount,
+        "top_share": top_share,
+        "top_scope": "this month" if not month_df.empty else "all time",
+        "avg_daily": avg_daily,
+        "projected": projected,
+        "days_elapsed": days_elapsed,
+        "days_in_month": days_in_month,
+    }
 
 
 # -----------------------------
@@ -88,11 +131,7 @@ if page == "Dashboard":
         st.info("No expenses yet. Open **Add Expense** from the sidebar to record your first expense.")
         st.stop()
 
-    today = pd.Timestamp(date.today())
-    this_month = expenses[
-        (expenses["expense_date"].dt.month == today.month)
-        & (expenses["expense_date"].dt.year == today.year)
-    ]
+    this_month = current_month_expenses(expenses)
 
     total_spent = expenses["amount"].sum()
     month_spent = this_month["amount"].sum()
@@ -129,6 +168,53 @@ if page == "Dashboard":
             f"Remaining this month: ₹{remaining:,.2f} (out of ₹{current_budget:,.2f})."
         )
 
+    # Smart Insights (Pandas)
+    st.divider()
+    st.subheader("🧠 Smart Insights")
+    insights = compute_smart_insights(expenses, this_month)
+    ins1, ins2, ins3 = st.columns(3)
+    ins1.metric(
+        f"Top category ({insights['top_scope']})",
+        insights["top_category"],
+        f"₹{insights['top_amount']:,.2f} · {insights['top_share']:.0f}% of spend",
+        delta_color="off",
+    )
+    ins2.metric(
+        "Average daily spend",
+        f"₹{insights['avg_daily']:,.2f}",
+        f"over {insights['days_elapsed']} day(s) this month",
+        delta_color="off",
+    )
+    projected_delta = insights["projected"] - current_budget
+    ins3.metric(
+        "Projected month-end spend",
+        f"₹{insights['projected']:,.2f}",
+        f"₹{projected_delta:+,.2f} vs budget",
+        delta_color="inverse",
+    )
+    if insights["projected"] > current_budget:
+        st.warning(
+            f"At your current pace you'll spend about ₹{insights['projected']:,.2f} by month-end, "
+            f"exceeding your ₹{current_budget:,.2f} budget."
+        )
+
+    # Category-wise budget status
+    st.divider()
+    st.subheader("📂 Category budgets")
+    if not category_budgets:
+        st.caption("No category budgets set. Open **Category Budgets** in the sidebar to add some.")
+    else:
+        month_by_cat = this_month.groupby("category")["amount"].sum()
+        for cat, limit in sorted(category_budgets.items()):
+            spent = float(month_by_cat.get(cat, 0.0))
+            ratio = spent / limit if limit > 0 else (1.0 if spent > 0 else 0.0)
+            st.markdown(f"**{cat}** — ₹{spent:,.2f} / ₹{limit:,.2f} ({ratio * 100:.0f}%)")
+            st.progress(min(ratio, 1.0))
+            if spent > limit:
+                st.error(f"⚠️ Overspent on {cat} by ₹{spent - limit:,.2f}!")
+            elif ratio >= 0.8:
+                st.warning(f"{cat}: {ratio * 100:.0f}% used — only ₹{limit - spent:,.2f} left.")
+
     st.divider()
     left, right = st.columns(2)
 
@@ -146,7 +232,7 @@ if page == "Dashboard":
             hole=0.48,
             title="All-time category breakdown",
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
     with right:
         st.subheader("Monthly spending")
@@ -164,7 +250,7 @@ if page == "Dashboard":
             labels={"month": "Month", "amount": "Amount (₹)"},
             title="Expenses over time",
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width="stretch")
 
     st.subheader("Recent transactions")
     recent = expenses.head(5).copy()
@@ -172,7 +258,7 @@ if page == "Dashboard":
     recent["amount"] = recent["amount"].map(lambda value: f"₹{value:,.2f}")
     st.dataframe(
         recent[["expense_date", "category", "description", "amount"]],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
@@ -243,7 +329,7 @@ elif page == "Manage Expenses":
 
     st.dataframe(
         display[["id", "expense_date", "category", "description", "amount"]],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
@@ -317,7 +403,61 @@ elif page == "Manage Expenses":
 
 
 # -----------------------------
-# 7. Footer
+# 7. Category Budgets page
+# -----------------------------
+elif page == "Category Budgets":
+    st.title("📂 Category budgets")
+    st.write("Set a monthly spending limit for each category. Leave at 0 and remove to clear.")
+
+    this_month = current_month_expenses(expenses)
+    month_by_cat = (
+        this_month.groupby("category")["amount"].sum() if not this_month.empty else pd.Series(dtype=float)
+    )
+
+    cat = st.selectbox("Category", CATEGORIES)
+    with st.form("category_budget_form"):
+        limit = st.number_input(
+            "Monthly limit (₹)",
+            min_value=0.0,
+            value=float(category_budgets.get(cat, 1000.0)),
+            step=100.0,
+            format="%.2f",
+            key=f"limit_{cat}",
+        )
+        if st.form_submit_button("Save category budget", type="primary"):
+            set_category_budget(cat, limit)
+            st.success(f"Budget for {cat} saved!")
+            st.rerun()
+
+    st.divider()
+    if not category_budgets:
+        st.info("No category budgets yet.")
+    else:
+        summary = pd.DataFrame(
+            [
+                {
+                    "Category": c,
+                    "Budget (₹)": l,
+                    "Spent this month (₹)": float(month_by_cat.get(c, 0.0)),
+                }
+                for c, l in sorted(category_budgets.items())
+            ]
+        )
+        summary["Remaining (₹)"] = summary["Budget (₹)"] - summary["Spent this month (₹)"]
+        summary["Status"] = summary["Remaining (₹)"].map(
+            lambda r: "🔴 Over budget" if r < 0 else "🟢 OK"
+        )
+        st.dataframe(summary, width="stretch", hide_index=True)
+
+        remove_cat = st.selectbox("Remove a category budget", sorted(category_budgets))
+        if st.button("Remove budget", type="secondary"):
+            delete_category_budget(remove_cat)
+            st.success(f"Budget for {remove_cat} removed.")
+            st.rerun()
+
+
+# -----------------------------
+# 8. Footer
 # -----------------------------
 st.sidebar.divider()
 st.sidebar.caption("Built with Python, Streamlit, SQLite and Plotly.")
